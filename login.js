@@ -1,4 +1,5 @@
 import {start} from './app.js';
+import {createSync} from './sync.js';
 // Static (GitHub Pages) login: the roster ships only as roster.enc.json,
 // encrypted with AES-GCM under a key derived from the admin password
 // (PBKDF2-SHA256). scripts/encrypt-roster.js produces that file.
@@ -51,15 +52,24 @@ async function openEvent(password) {
       el('password').focus();
       return;
     }
-    const roster=JSON.parse(new TextDecoder().decode(plain));
+    // Either the bare roster array, or {roster, sync} when attendance is shared.
+    const data=JSON.parse(new TextDecoder().decode(plain));
+    const roster=Array.isArray(data)?data:data?.roster;
     if(!Array.isArray(roster))throw Error('Invalid roster');
     if(!saved) {
       const raw=await crypto.subtle.exportKey('raw',key);
       try{localStorage.setItem(sessionKey,JSON.stringify({k:toB64(raw),exp:Date.now()+lifetime}))}catch{}
     }
     el('password').value='';
+    let sync=null;
+    if(data?.sync) {
+      note.textContent='در حال همگام‌سازی حضورها…';
+      sync=createSync(data.sync,'dekaclub-roster-v2');
+      await sync.init();
+    }
     note.textContent='';
     start(roster);
+    sync?.run();
     signedIn=true;
     document.body.classList.remove('locked');
   } catch(error) {
